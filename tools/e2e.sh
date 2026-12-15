@@ -184,11 +184,11 @@ JS
 
   # Save the user's current panel snapshot so the probe can put it back afterwards.
   ORIG_PANEL="$(mktemp)"
-  curl -fsS -m 5 "$BASE_URL/zhihu-mini/api/panel" -o "$ORIG_PANEL" 2>/dev/null || : > "$ORIG_PANEL"
+  curl -fsS -m 5 "${AUTH[@]}" "$BASE_URL/zhihu-mini/api/panel" -o "$ORIG_PANEL" 2>/dev/null || : > "$ORIG_PANEL"
 
   state='{"view":"hot","updatedAt":1,"loggedIn":false,"title":"e2e-probe"}'
-  if curl -fsS -m 5 -X POST -H 'Content-Type: application/json' -H "Origin: $BASE_URL" --data "$state" "$BASE_URL/zhihu-mini/api/panel" >/dev/null 2>&1; then
-    if curl -fsS -m 5 "$BASE_URL/zhihu-mini/api/panel" | grep -q 'e2e-probe'; then
+  if curl -fsS -m 5 "${AUTH[@]}" -X POST -H 'Content-Type: application/json' -H "Origin: $BASE_URL" --data "$state" "$BASE_URL/zhihu-mini/api/panel" >/dev/null 2>&1; then
+    if curl -fsS -m 5 "${AUTH[@]}" "$BASE_URL/zhihu-mini/api/panel" | grep -q 'e2e-probe'; then
       ok "POST/GET /api/panel round-trip"
     else
       bad "POST /api/panel accepted but GET did not return the snapshot"
@@ -241,7 +241,7 @@ JS
   if [ -s "$ORIG_PANEL" ]; then
     restore=$(node -e 'const fs=require("node:fs");try{const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(j&&j.panel)process.stdout.write(JSON.stringify(j.panel))}catch{}' "$ORIG_PANEL" 2>/dev/null)
     if [ -n "$restore" ]; then
-      if curl -fsS -m 5 -X POST -H 'Content-Type: application/json' -H "Origin: $BASE_URL" --data "$restore" "$BASE_URL/zhihu-mini/api/panel" >/dev/null 2>&1; then
+      if curl -fsS -m 5 "${AUTH[@]}" -X POST -H 'Content-Type: application/json' -H "Origin: $BASE_URL" --data "$restore" "$BASE_URL/zhihu-mini/api/panel" >/dev/null 2>&1; then
         ok "restored the pre-test panel snapshot"
       else
         warn "could not restore the pre-test panel snapshot"
@@ -254,7 +254,7 @@ JS
 
   # SSE: headers only (a real 'open' delivery needs the zhihu_open agent tool, which is
   # exercised by tools/e2e-report.md through the agent loop, not over HTTP).
-  if curl -sS -m 3 -D - -o /dev/null "$BASE_URL/zhihu-mini/api/events" 2>/dev/null | grep -qi 'content-type: text/event-stream'; then
+  if curl -sS -m 3 "${AUTH[@]}" -D - -o /dev/null "$BASE_URL/zhihu-mini/api/events" 2>/dev/null | grep -qi 'content-type: text/event-stream'; then
     ok "GET /api/events serves text/event-stream"
   else
     bad "GET /api/events did not return text/event-stream"
@@ -267,19 +267,19 @@ JS
     local out code
     out=$(curl -sS -m 10 -w '\n%{http_code}' "$@" 2>/dev/null)
     code=$(printf '%s' "$out" | tail -n 1)
-    if [ "$code" = "401" ] && printf '%s' "$out" | grep -q 'session-required'; then
-      ok "$name -> 401 session-required"
+    if { [ "$code" = "401" ] || [ "$code" = "403" ]; } && printf '%s' "$out" | grep -qE 'session-required|unauthorized'; then
+      ok "$name -> $code refused without a session"
     else
-      bad "$name -> HTTP $code (expected 401 + session-required)"
+      bad "$name -> HTTP $code (expected 401/403)"
     fi
   }
   gatecheck "no-session GET /api/feed"          "$BASE_URL/zhihu-mini/api/feed"
   gatecheck "no-session GET /api/search"        "$BASE_URL/zhihu-mini/api/search?q=e2e"
   gatecheck "no-session GET /api/login/status"  "$BASE_URL/zhihu-mini/api/login/status"
   gatecheck "no-session DELETE /api/login"      -X DELETE "$BASE_URL/zhihu-mini/api/login"
-  # A fence-only route still answers: anonymous browsing must keep working.
-  code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "$BASE_URL/zhihu-mini/api/hot?limit=2" 2>/dev/null)
-  if [ "$code" = "200" ]; then ok "GET /api/hot stays anonymous (HTTP 200)"; else bad "GET /api/hot -> HTTP $code with no session"; fi
+  # 0.3.0 gates plugin routes at the harness; hot still works with a DSH session but no Zhihu login.
+  code=$(curl -sS -m 10 "${AUTH[@]}" -o /dev/null -w '%{http_code}' "$BASE_URL/zhihu-mini/api/hot?limit=2" 2>/dev/null)
+  if [ "$code" = "200" ]; then ok "GET /api/hot answers with a DSH session (HTTP 200)"; else bad "GET /api/hot -> HTTP $code with a session"; fi
 
   code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' \

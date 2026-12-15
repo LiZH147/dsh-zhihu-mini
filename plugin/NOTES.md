@@ -89,6 +89,27 @@ Verified in `tools/smoke-host.mjs`: with the fake connection removed the feed an
 while hot still answers 200, a throwing check answers 503, and the gate recovers to 200 once the
 check works again (59 checks). Live host behaviour is unchanged: no cookie → 401, valid cookie → 200.
 
+## DSH 0.3.0-rc.2 compatibility (2026-12-15)
+
+The desktop app now runs `@deepseek-ai/dsh` **0.3.0-rc.2**. Re-checked end to end:
+
+- **Both halves alive**: `/api/panel` reports `connected: true`, a logged-in user and 12 visible items —
+  the client half mounts, opens the SSE stream and reports its view.
+- **Session API**: `requestRejection` is gone from `@deepseek-ai/dsh-client-connection`;
+  `connection.admit` and the `connection.authentication` sub-service are present. The dual-generation
+  gate added for 0.2.3 covers this with no code change.
+- **Theme**: all 14 `--dsw-alias-*` tokens the stylesheet uses are still emitted by
+  `dsh-client-ui-theme`'s client bundle, and `window.__ModuleLoader__` still takes a `factory`.
+- **Routes**: hot, panel, login-status, feed, search and question all answer 200 with a DSH session;
+  the Zhihu login survived the upgrade.
+
+**New harness behaviour**: 0.3.0 gates plugin `webServer` routes itself — an unauthenticated request
+gets the harness's 401 `unauthorized` before this plugin's handler runs. Our session gate is therefore
+defence in depth there, and `/api/hot` is no longer reachable without a DSH session (the panel always
+sends one). `tools/e2e.sh` now sends the cookie on the panel, events and hot probes and accepts either
+refusal body. `market/plugin-entry.json` and `market/index.json` widen `engines.dsh` to
+`>=0.2.1-0 <0.4.0-0` so 0.3.x stays installable from Discover; the package moves to 0.2.4.
+
 ## Session API across DSH generations (2026-11-23)
 
 The desktop app still runs `@deepseek-ai/dsh` **0.2.2-rc.5** (the resources/app.asar on this

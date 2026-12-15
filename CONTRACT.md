@@ -43,6 +43,9 @@ DSH can *talk about what is on the panel right now* (panel state snapshot + read
   answer HTTP **503** with `{ ok:false, code:'session-unavailable', error }` instead of degrading to
   the fence. `session-required` (401) means "authenticate"; `session-unavailable` (503) means "this
   profile cannot verify at all". `/api/hot` keeps working in both cases.
+- **On DSH 0.3.0+ the harness gates plugin routes before this handler runs**: an unauthenticated
+  caller gets the harness 401 `unauthorized`, so the checks above are defence in depth there and
+  `/api/hot` also needs a DSH session (still no Zhihu login required).
 
 ## Data shapes
 ```ts
