@@ -47,7 +47,8 @@ const applyTo = (plugin) => {
       version,
       publishTimestamp,
       source: { type: 'npm', registry: REGISTRY + '/' },
-      engines: { dsh: '>=0.2.1-0 <0.3.0-0' },
+      // Keep this in step with the verified range: 0.3.x is supported and tested.
+      engines: { dsh: '>=0.2.1-0 <0.4.0-0' },
     },
   ];
 };
