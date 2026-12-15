@@ -134,14 +134,35 @@ fi
 
 # --- live -----------------------------------------------------------------
 section "live probes"
+# Environment guards: WSL bash cannot find node and its curl does not reach the
+# Windows GUI, and a proxy can answer 502 for the loopback URL. Both look like a
+# wall of FAILs, so detect them before probing.
+IS_WSL=0
+case "$(uname -r 2>/dev/null)" in *[Mm]icrosoft*) IS_WSL=1 ;; esac
+TARGET_CODE=$(curl -s -m 4 -o /dev/null -w '%{http_code}' "$BASE_URL/" 2>/dev/null)
+case "$TARGET_CODE" in ''|*[!0-9]*) TARGET_CODE=000 ;; esac
 if [ "$STATIC_ONLY" -eq 1 ]; then
   skip "live probes (--static)"
 elif ! command -v curl >/dev/null 2>&1; then
   warn "curl not available; live probes not run"
-elif [ "$(curl -s -m 4 -o /dev/null -w '%{http_code}' "$BASE_URL/" 2>/dev/null)" = "000" ]; then
+elif [ "$TARGET_CODE" = "000" ]; then
   # Any HTTP status means the GUI server is up; 401/403 is the harness auth gate on "/",
-  # which is normal for an unauthenticated curl.
-  warn "nothing answers at $BASE_URL (DSH not running?)"
+  # which is normal for an unauthenticated curl. No status at all means the shell
+  # cannot reach the GUI — a stopped app, or a proxy swallowing loopback traffic.
+  warn "nothing answers at $BASE_URL (DSH not running, or a proxy is swallowing loopback)"
+  if [ -n "${HTTP_PROXY:-}${HTTPS_PROXY:-}${ALL_PROXY:-}${http_proxy:-}${https_proxy:-}" ]; then
+    warn "proxy variables are set; loopback probes bypass them in Git Bash but not everywhere — try: unset HTTP_PROXY HTTPS_PROXY ALL_PROXY"
+  fi
+  skip "live probes (nothing answers at $BASE_URL)"
+elif [ "$IS_WSL" -eq 1 ]; then
+  warn "WSL bash detected: it has no node and its curl cannot reach the Windows GUI"
+  skip "live probes (run with Git Bash: \"C:\\Program Files\\Git\\bin\\bash.exe\" tools/e2e.sh)"
+elif ! command -v node >/dev/null 2>&1; then
+  warn "node is not on PATH in this shell; the session cookie cannot be derived"
+  skip "live probes (no node on PATH)"
+elif [ "$TARGET_CODE" = "502" ] || [ "$TARGET_CODE" = "503" ] || [ "$TARGET_CODE" = "504" ]; then
+  warn "a proxy or gateway answered $TARGET_CODE for $BASE_URL; unset HTTP(S)_PROXY or use Git Bash"
+  skip "live probes (gateway $TARGET_CODE)"
 else
   echo "  target: $BASE_URL"
 
